@@ -2378,7 +2378,7 @@ body.dark-mode .btn-wiggle-quick.secondary:hover {
                 <span
                     style="display: inline-block; width: 6px; height: 6px; background-color: #10b981; border-radius: 50%;"></span>
                 <span style="color: var(--text-muted); font-weight: 500;">Run:</span>
-                <span style="font-weight: 700; color: var(--text-primary);">2026-12-02 09:13</span>
+                <span style="font-weight: 700; color: var(--text-primary);">2026-12-02 09:50</span>
             </div>
 
             <button type="button" class="health-status-badge health-pill-warning" onclick="openDataHealthModal()"
@@ -2499,7 +2499,7 @@ body.dark-mode .btn-wiggle-quick.secondary:hover {
 
         <div class="health-modal-footer">
             <div style="font-size: 11px; color: #94a3b8;" id="health_modal_footer_time">
-                Last DB Audit: 2026-12-02 09:13
+                Last DB Audit: 2026-12-02 09:50
             </div>
             <button class="btn-modal-close-action" onclick="closeDataHealthModal()">Close</button>
         </div>
@@ -5410,7 +5410,7 @@ function selectCorridorTab(cid, selectedIdx, count) {
             // Extreme-spike tail: allow the final clamp to breathe past 500 EUR/MWh
             // (validated: HU worst-day error 37.5 -> 33.9, MAE unchanged). Production
             // keeps its own 500 fallback, so calibration-off remains identical.
-            window._PRICE_CAP = (window._DYN_PRICE_CAP !== undefined) ? window._DYN_PRICE_CAP : 700;
+            window._PRICE_CAP = (window._DYN_PRICE_CAP !== undefined) ? window._DYN_PRICE_CAP : 1500;
             CALIB.solarDOY = solarClimatology();
             const win = window._DC_WIN || 120;
             CALIB.fit.HU = fitHourly('HU', targetDate, huFeat, win);
@@ -13640,7 +13640,7 @@ async function initDashboardData() {
 
             // ── Auto-Deploy Watcher: Notifies when a new build is available ──
             function startAutoUpdateWatcher(pollIntervalMs = 60000) {
-                const currentBuildTime = "2026-12-02 09:13";
+                const currentBuildTime = "2026-12-02 09:50";
                 let isNotified = false;
 
                 setInterval(async function() {
@@ -15416,7 +15416,7 @@ function applyDailyLevelEnsemble(hourly, zone, targetDate, ttfPrice, euaPrice) {
         }
 
         let v = h[key] + effectiveShift;
-        v = Math.max(-20, Math.min((typeof window._PRICE_CAP === 'number' ? window._PRICE_CAP : 600), v));
+        v = Math.max(-20, Math.min((typeof window._PRICE_CAP === 'number' ? window._PRICE_CAP : 1500), v));
         h[key] = Math.round(v * 100) / 100;
         const a = h[dkey];
         h[pkey] = (a !== null && a !== undefined) ? (h[key] - a) : null;
@@ -15530,8 +15530,14 @@ function applyDualTreeMlBlend(hourly, zone, targetDate) {
         if (curP === null || curP === undefined || isNaN(curP) || mlP === null || mlP === undefined || isNaN(mlP)) continue;
         // Preserve physically curtailed zero floors
         if (curP <= 0.05 && (hourly[h][mkey] === 'res_surplus' || hourly[h][mkey] === 'min_load_floor' || hourly[h][mkey] === 'must_run_floor')) continue;
-        const blended = (1.0 - wMl) * curP + wMl * (mlP + ttfShift);
-        const finalP = Math.round(Math.max(-20.0, Math.min(600.0, blended)) * 100) / 100;
+        let effWMl = wMl;
+        const _deDailyR = (hist.DE_LU && hist.DE_LU[targetDate]) ? (_dailyMean(_getEngineResiduals(hist.DE_LU[targetDate], targetDate, targetDate)) || 0) : 0;
+        if (_deDailyR > 55500.0 && curP > 440.0 && (mlP + ttfShift) < curP - 20.0) {
+            const extFrac = Math.min(0.85, (curP - 440.0) / 140.0);
+            effWMl = wMl * (1.0 - extFrac);
+        }
+        const blended = (1.0 - effWMl) * curP + effWMl * (mlP + ttfShift);
+        const finalP = Math.round(Math.max(-20.0, Math.min(1500.0, blended)) * 100) / 100;
         hourly[h][key] = finalP;
         const act = hourly[h][dkey];
         hourly[h][pkey] = (act !== null && act !== undefined && !isNaN(act)) ? (finalP - act) : null;
@@ -15634,8 +15640,14 @@ function applySrmcWithEarlyMlBlend(hourly, zone, targetDate) {
         }
         if (isExportSponge && scaledMl < curP) continue;
         if (isSeeTightening && scaledMl < curP && zone === 'GR') continue;
-        const blended = (1.0 - wMl) * curP + wMl * scaledMl;
-        const finalP = Math.round(Math.max(-20.0, Math.min(600.0, blended)) * 100) / 100;
+        let effWMl = wMl;
+        const _deDailyR2 = (hist.DE_LU && hist.DE_LU[targetDate]) ? (_dailyMean(_getEngineResiduals(hist.DE_LU[targetDate], targetDate, targetDate)) || 0) : 0;
+        if (_deDailyR2 > 55500.0 && curP > 440.0 && scaledMl < curP - 20.0) {
+            const extFrac = Math.min(0.85, (curP - 440.0) / 140.0);
+            effWMl = wMl * (1.0 - extFrac);
+        }
+        const blended = (1.0 - effWMl) * curP + effWMl * scaledMl;
+        const finalP = Math.round(Math.max(-20.0, Math.min(1500.0, blended)) * 100) / 100;
         hourly[h][key] = finalP;
         const act = hourly[h][dkey];
         hourly[h][pkey] = (act !== null && act !== undefined && !isNaN(act)) ? (finalP - act) : null;
@@ -15961,7 +15973,7 @@ function applyEarlyClearingCoupling(hourly, zone, targetDate) {
             }
         }
         const blended = (1.0 - effW) * currentP + effW * earlyTarget;
-        const finalP = Math.round(Math.max(-20.0, Math.min(600.0, blended)) * 100) / 100;
+        const finalP = Math.round(Math.max(-20.0, Math.min(1500.0, blended)) * 100) / 100;
 
         hourly[h][key] = finalP;
         const act = hourly[h][dkey];
@@ -16290,7 +16302,7 @@ function resolveCorridorMarketSplitting(targetDate) {
                     for (let h = 0; h < 24 && h < arr.length; h++) {
                         const v = arr[h][priceKey[z]];
                         if (v !== null && v !== undefined && !isNaN(v)) {
-                            arr[h][priceKey[z]] = Math.round(Math.min(600.0, v + _ceLift) * 100) / 100;
+                            arr[h][priceKey[z]] = Math.round(Math.min(1500.0, v + _ceLift) * 100) / 100;
                             const a = arr[h][actKey[z]];
                             if (a !== null && a !== undefined && !isNaN(a)) arr[h][deltaKey[z]] = Math.round((arr[h][priceKey[z]] - a) * 100) / 100;
                         }
@@ -16396,7 +16408,7 @@ function clearZonalSupplyHU(reqGen, totalDemand, regionalPriceAnchor, hour, flee
     const baseRef = peakerSrmc;
     const scarcitySlope = 0.040;
     const scarcityBase = 5.0;
-    const scarcityPrice = Math.min(580.0, Math.max(peakerSrmc, baseRef + scarcityBase + deficit * scarcitySlope));
+    const scarcityPrice = Math.min(1500.0, Math.max(peakerSrmc, baseRef + scarcityBase + deficit * scarcitySlope));
     return {
         price: scarcityPrice,
         marginal_plant: 'Emergency Reserve / Scarcity',
@@ -16560,8 +16572,9 @@ function solveHUForecast(targetDate, skipSplitting) {
         const deToday = (deSolved && deSolved.hourly && deSolved.hourly[h]) ? deSolved.hourly[h].model_price_de : null;
         const dePriorP = nbPrice('DE_LU', priorImm, h);
         let deSpreadShift = 0.0;
+        const _deDailyHu = (hist.DE_LU && hist.DE_LU[targetDate]) ? (_dailyMean(_getEngineResiduals(hist.DE_LU[targetDate], targetDate, targetDate)) || 0) : 0;
         if (deToday !== null && dePriorP !== null && dePriorP > 0) {
-            deSpreadShift = (deToday - dePriorP) * 0.45;
+            deSpreadShift = (deToday - dePriorP) * ((_deDailyHu > 55500.0 && deToday > 380.0) ? 0.85 : 0.45);
         }
         anchor = Math.max(0, anchor + deSpreadShift + (h >= 6 ? nucReturnRelief : nucReturnRelief * 0.3) + ceePeakRelief);
         // Only blend pre-gate RS when it doesn't drag down an un-anchored Monday jump day (like Oct 5)
@@ -16581,7 +16594,7 @@ function solveHUForecast(targetDate, skipSplitting) {
             anchor = 0.65 * anchor + 0.35 * rsEff;
         }
         const maxNeighbour = Math.max(atP, skP, ro, rs, bg);
-        if (maxNeighbour > 0) anchor = Math.min(anchor, maxNeighbour + 45.0);
+        if (maxNeighbour > 0) anchor = Math.min(anchor, Math.max(maxNeighbour, (_deDailyHu > 55500.0 && deToday && deToday > 380.0) ? deToday : 0) + 45.0);
 
         // Explicit commercial flows on every HU border. Capacity = hourly
         // FORECAST_NTC when published (D-1, ex-ante), else the calibrated
@@ -16636,7 +16649,7 @@ function solveHUForecast(targetDate, skipSplitting) {
         }
         const maxBorderP = Math.max(borderPrior.AT, borderPrior.SK, borderPrior.RO, borderPrior.RS);
         if (cleared.marginal_type === "scarcity" && maxBorderP > 0) {
-            clP = Math.min(clP, maxBorderP + 45.0);
+            clP = Math.min(clP, Math.max(maxBorderP, (_deDailyHu > 55500.0 && deToday && deToday > 380.0) ? deToday : 0) + 45.0);
         }
         // Night baseload floor: when Hungary is importing (>500 MW) at night, it couples to the regional import anchor
         if (h >= 0 && h <= 5) {
@@ -16685,13 +16698,13 @@ function solveHUForecast(targetDate, skipSplitting) {
     if (knn24 && knn24.length === 24) {
         for (let h = 0; h < 24; h++) {
             // KNN bypassed: physical merit model price preserved
-            hourlyResults[h].model_price_hu = Math.round(Math.max(-20.0, Math.min(500.0, hourlyResults[h].model_price_hu)) * 100) / 100;
+            hourlyResults[h].model_price_hu = Math.round(Math.max(-20.0, Math.min(1500.0, hourlyResults[h].model_price_hu)) * 100) / 100;
             const act = hourlyResults[h].actual_price_hu;
             hourlyResults[h].price_delta_hu = act !== null ? (hourlyResults[h].model_price_hu - act) : null;
         }
     } else {
         for (let h = 0; h < 24; h++) {
-            hourlyResults[h].model_price_hu = Math.round(Math.max(-20.0, Math.min(500.0, hourlyResults[h].model_price_hu)) * 100) / 100;
+            hourlyResults[h].model_price_hu = Math.round(Math.max(-20.0, Math.min(1500.0, hourlyResults[h].model_price_hu)) * 100) / 100;
         }
     }
 
@@ -16898,7 +16911,7 @@ function _computeROForecast(targetDate) {
         const refAnchor = Math.max(regionalPriceAnchor || _bref('RO'), _bref('RO', 195.0));
         // Emergency scarcity reserve when demand exceeds all available thermal + hydro fleet
         const scarcityPrice = (typeof isAcuteSEEOutageRO !== 'undefined' && isAcuteSEEOutageRO)
-            ? Math.min(540.0, Math.max(260.0, refAnchor + 18.0 + (deficit * 0.055)))
+            ? Math.min(1500.0, Math.max(260.0, refAnchor + 18.0 + (deficit * 0.055)))
             : Math.min(_bh('RO', 285.0), Math.max(_bl('RO', 225.0), refAnchor + 20.0 + (deficit * 0.04)));
 
         return {
@@ -17129,7 +17142,7 @@ function _computeROForecast(targetDate) {
 
         // Outlier guardrails
         const floorP = resRO < 0 ? -2.0 : -0.50;
-        const ceilP = Math.max(260.0, Math.min(580.0, Math.max(pImm, pSame, pWest) * 1.45 + 40.0));
+        const ceilP = Math.max(260.0, Math.min(1500.0, Math.max(pImm, pSame, pWest) * 1.45 + 40.0));
         modelP = Math.max(floorP, Math.min(ceilP, modelP));
         modelP = Math.round(modelP * 100) / 100;
 
@@ -17690,7 +17703,7 @@ function _computeBGForecast(targetDate) {
 
         // Outlier guardrails: floor & ceiling bounds
         const floorP = resBG < 0 ? -5.0 : 5.0;
-        const ceilP = Math.max(260.0, Math.min(580.0, Math.max(pImm, pSame, pNorth) * 1.45 + 40.0));
+        const ceilP = Math.max(260.0, Math.min(1500.0, Math.max(pImm, pSame, pNorth) * 1.45 + 40.0));
         modelP = Math.max(floorP, Math.min(ceilP, modelP));
         modelP = Math.round(modelP * 100) / 100;
 
@@ -19068,7 +19081,11 @@ function solveDEForecast(targetDate) {
         let anchor = fToday + 0.55 * (priorHub - fPrior);
         anchor += dEua * 0.30 + dTtf * 0.15;
         const deShock = getGermanResidualShock(hist, targetDate, priorImm, targetDOW, h, 'DE_LU');
-        anchor = Math.max(-60.0, anchor + deShock);
+        // Extreme Dunkelflaute hockey-stick scarcity tail: above 59 GW hourly DE residual on >55.5 GW daily days,
+        // OCGT/oil peakers & demand-response bids drive convex price escalation without disturbing normal days.
+        const _deDailyRes = _dailyMean(deResiduals) || 0;
+        const _deScarcityTail = (_deDailyRes > 55500.0 && resDE > 59000.0) ? Math.min(600.0, Math.pow((resDE - 59000.0) / 1000.0, 1.55) * 18.0) : 0.0;
+        anchor = Math.max(-60.0, anchor + deShock + _deScarcityTail);
 
         const borderPrior = {
             FR: nb('FR', priorImm, h), NL: nb('NL', priorImm, h), BE: nb('BE', priorImm, h),
@@ -19117,13 +19134,13 @@ function solveDEForecast(targetDate) {
     if (knn24 && knn24.length === 24) {
         for (let h = 0; h < 24; h++) {
             const blended = (1.0 - DE_KNN_W) * hourlyResults[h].model_price_de + DE_KNN_W * knn24[h];
-            hourlyResults[h].model_price_de = Math.round(Math.max(-80.0, Math.min(700.0, blended)) * 100) / 100;
+            hourlyResults[h].model_price_de = Math.round(Math.max(-80.0, Math.min(1500.0, blended)) * 100) / 100;
             const act = hourlyResults[h].actual_price_de;
             hourlyResults[h].price_delta_de = act !== null ? (hourlyResults[h].model_price_de - act) : null;
         }
     } else {
         for (let h = 0; h < 24; h++) {
-            hourlyResults[h].model_price_de = Math.round(Math.max(-80.0, Math.min(700.0, hourlyResults[h].model_price_de)) * 100) / 100;
+            hourlyResults[h].model_price_de = Math.round(Math.max(-80.0, Math.min(1500.0, hourlyResults[h].model_price_de)) * 100) / 100;
         }
     }
 
@@ -19501,13 +19518,13 @@ function solveATForecast(targetDate) {
     if (knn24 && knn24.length === 24 && !isAlpineDecoupled) {
         for (let h = 0; h < 24; h++) {
             const blended = 0.70 * hourlyResults[h].model_price_at + 0.30 * knn24[h];
-            hourlyResults[h].model_price_at = Math.round(Math.max(-50.0, Math.min(500.0, blended)) * 100) / 100;
+            hourlyResults[h].model_price_at = Math.round(Math.max(-50.0, Math.min(1500.0, blended)) * 100) / 100;
             const act = hourlyResults[h].actual_price_at;
             hourlyResults[h].price_delta_at = act !== null ? (hourlyResults[h].model_price_at - act) : null;
         }
     } else {
         for (let h = 0; h < 24; h++) {
-            hourlyResults[h].model_price_at = Math.round(Math.max(-50.0, Math.min(500.0, hourlyResults[h].model_price_at)) * 100) / 100;
+            hourlyResults[h].model_price_at = Math.round(Math.max(-50.0, Math.min(1500.0, hourlyResults[h].model_price_at)) * 100) / 100;
         }
     }
 
@@ -19861,13 +19878,13 @@ function _innerSolveCH(targetDate, skipNeighbors) {
     if (knn24 && knn24.length === 24 && !isAlpineDecoupled) {
         for (let h = 0; h < 24; h++) {
             const blended = 0.85 * hourlyResults[h].model_price_ch + 0.15 * knn24[h];
-            hourlyResults[h].model_price_ch = Math.round(Math.max(-40.0, Math.min(500.0, blended)) * 100) / 100;
+            hourlyResults[h].model_price_ch = Math.round(Math.max(-40.0, Math.min(1500.0, blended)) * 100) / 100;
             const act = hourlyResults[h].actual_price_ch;
             hourlyResults[h].price_delta_ch = act !== null ? (hourlyResults[h].model_price_ch - act) : null;
         }
     } else {
         for (let h = 0; h < 24; h++) {
-            hourlyResults[h].model_price_ch = Math.round(Math.max(-40.0, Math.min(500.0, hourlyResults[h].model_price_ch)) * 100) / 100;
+            hourlyResults[h].model_price_ch = Math.round(Math.max(-40.0, Math.min(1500.0, hourlyResults[h].model_price_ch)) * 100) / 100;
             const act = hourlyResults[h].actual_price_ch;
             hourlyResults[h].price_delta_ch = act !== null ? (hourlyResults[h].model_price_ch - act) : null;
         }
@@ -20135,7 +20152,7 @@ function _innerSolveIT(targetDate, skipNeighbors) {
     const currentAvg = hourlyResults.reduce((a, b) => a + b.model_price_it, 0) / 24;
     const correction = baseP1 - currentAvg;
     for (let h = 0; h < 24; h++) {
-        const finalP = Math.round(Math.max(-20.0, Math.min(550.0, hourlyResults[h].model_price_it + correction)) * 100) / 100;
+        const finalP = Math.round(Math.max(-20.0, Math.min(1500.0, hourlyResults[h].model_price_it + correction)) * 100) / 100;
         hourlyResults[h].model_price_it = finalP;
         const act = hourlyResults[h].actual_price_it;
         hourlyResults[h].price_delta_it = act !== null ? (finalP - act) : null;
@@ -20417,7 +20434,7 @@ function solveFRForecast(targetDate) {
     const currentAvg = hourlyResults.reduce((a, b) => a + b.model_price_fr, 0) / 24;
     const correction = predBaseFR - currentAvg;
     for (let h = 0; h < 24; h++) {
-        const finalP = Math.round(Math.max(-25.0, Math.min(450.0, hourlyResults[h].model_price_fr + correction)) * 100) / 100;
+        const finalP = Math.round(Math.max(-25.0, Math.min(1500.0, hourlyResults[h].model_price_fr + correction)) * 100) / 100;
         hourlyResults[h].model_price_fr = finalP;
         hourlyResults[h].pred_spread = Math.round((finalP - hourlyResults[h].regional_anchor) * 100) / 100;
         const act = hourlyResults[h].actual_price_fr;
